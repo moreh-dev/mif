@@ -29,6 +29,7 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 | `sidecar` | [object](#aigateway-sidecar) | no | Sidecar overrides for the sidecar init container injected into bound InferenceService pods by the pod mutating webhook. |
 | `tolerations` | [array](#aigateway-tolerations) | no | Tolerations for the gateway pod. |
 | `updateStrategy` | [object](#aigateway-updatestrategy) | no | UpdateStrategy is the Deployment rollout strategy for the gateway pods. |
+| `userModelRefs` | [array](#aigateway-usermodelrefs) | no | UserModelRefs are the UserModels this gateway serves, from its own namespace. Serving choices that belong to the gateway rather than the model live on each entry. |
 
 ### `extraEnvVars` {#aigateway-extraenvvars}
 
@@ -107,6 +108,16 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 | --- | --- | --- | --- |
 | `rollingUpdate` | object | no | Rolling update config params. Present only if DeploymentStrategyType = RollingUpdate. |
 | `type` | string | no | Type of deployment. Can be "Recreate" or "RollingUpdate". Default is RollingUpdate. |
+
+### `userModelRefs` {#aigateway-usermodelrefs}
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bypass` | boolean | no | Bypass serves this model without a card, forwarding requests to the engine as they are, even when a card covers its checkpoints. |
+| `modelCardRef` | object | no | ModelCardRef pins this gateway to one card, skipping derivation. It is meant for canaries: other gateways serving the same model are unaffected. |
+| `name` | string | yes | Name is the UserModel's metadata.name. |
+| `openRouter` | object | no | OpenRouter is this model's OpenRouter provider declaration. The gateway validates it against the provider schema it publishes. |
+| `schedulingProfile` | string | no | SchedulingProfile is the SchedulingProfile name for this model. |
 {/* AUTO-GENERATED:aigateway-crd END */}
 
 ## SchedulingProfile
@@ -119,7 +130,7 @@ If no `SchedulingProfile` is bound, the gateway falls back to a built-in default
 {/* AUTO-GENERATED:aigateway-crd-schedulingprofile START */}
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `plugins` | [array](#schedulingprofile-plugins) | yes | Plugins declares the available scorer and picker plugins. (Role filtering for prefill/decode profiles is applied internally and is not configured here.) |
+| `plugins` | [array](#schedulingprofile-plugins) | yes | Plugins declares the available filter, scorer, and picker plugins. (Role filtering for prefill/decode profiles is applied internally and is not configured here.) |
 | `profileHandler` | string | yes | ProfileHandler selects the scheduling mode: "e2e" for a single profile, "pd" for separate prefill and decode profiles. |
 | `profiles` | object | yes | Profiles maps profile names (e.g., "default", "prefill", "decode") to their plugin reference lists. For "e2e" mode a single "default" profile is expected; for "pd" mode, "prefill" and "decode" profiles are expected. |
 
@@ -142,11 +153,19 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 {/* AUTO-GENERATED:aigateway-crd-inferenceworker START */}
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `acceptsReasoningEnded` | boolean | no | AcceptsReasoningEnded reports whether this worker's token-in/token-out generate request accepts `reasoning_ended`, read by the sidecar from a vLLM engine's API schema: true when the request declares it, false when the generate route is there without it. Unset when the engine is not vLLM, publishes no schema, or has no generate route. A model whose card sets `closeReasoningBeforeToolCall` is refused while a worker serving it reports false. |
+| `acceptsThinkingTokenBudget` | boolean | no | AcceptsThinkingTokenBudget reports whether this worker's engine applies a thinking token budget, read by the sidecar from the engine's `/server_info`. On vLLM v0.28 or later, including moai-engine running such a vLLM, it is true when `vllm_config.reasoning_config._enabled` is true and false otherwise; on SGLang it is true when `version` is 0.5.18 or later and `enable_strict_thinking` is true, and false otherwise. Unset when the engine cannot tell: vLLM before v0.28 (also under moai-engine), whose V2 model runner refuses a budget even with reasoning enabled; a vLLM or moai-engine that reports no numeric version; or vLLM-Omni, which reports no engine configuration. |
+| `cpuBlocksPerChunk` | integer | no | CpuBlocksPerChunk is the number of GPU KV blocks one chunk slot of the engine's OffloadingConnector CPU tier holds (`cpu_blocks_per_chunk` of its `vllm:kv_offload_config_info` metric), so one chunk slot holds CpuBlocksPerChunk blocks' worth of tokens. Unset when CpuTierBlockBytes is unset or the engine does not report it (vLLM reports it from v0.34.0); a consumer then takes one block per chunk slot. |
+| `cpuTierBlockBytes` | integer | no | CpuTierBlockBytes is the size in bytes of one chunk slot of the engine's OffloadingConnector CPU tier, padding included (`cpu_kv_cache_size_bytes / cpu_num_chunks` of its `vllm:kv_offload_config_info` metric): the block length p2p peers compare in their handshake, so two engines exchange p2p KV only when it is equal. Unset when the engine runs no OffloadingConnector or has not published the metric yet, which it does from its first scheduler step. |
+| `disaggregationTransferBackend` | string | no | DisaggregationTransferBackend is the KV transfer backend a prefill or decode SGLang engine runs (its `disaggregation_transfer_backend`). The gateway disaggregates an SGLang group only when its workers agree on it. Unset for other engines and for an SGLang engine that is not disaggregated. |
 | `engine` | string | no | Engine is the inference engine running on this pod (e.g., "vllm", "sglang"). During the framework -&gt; engine migration the sidecar writes the same value to both Engine and the deprecated Framework; consumers should resolve Engine with Framework as fallback. |
-| `gpuKvCacheBlocks` | integer | no | GpuKvCacheBlocks is the total number of GPU KV cache blocks the engine allocated (vLLM `num_gpu_blocks`). Fixed at engine init; sourced by the sidecar from the engine cache-config metric. Used by the kv-cache-utilization scorer as the occupancy denominator. Optional — unset means "no advertised capacity" (scorer is neutral for this worker). |
+| `gpuKvCacheBlocks` | integer | no | GpuKvCacheBlocks is the total number of GPU KV cache blocks the engine allocated (vLLM `num_gpu_blocks`): the slots of the one block pool every KV cache group shares, a block taking one slot whatever its group's block size. Fixed at engine init; sourced by the sidecar from the engine cache-config metric. Used by the kv-cache-utilization scorer as the occupancy denominator. Optional — unset means "no advertised capacity" (scorer is neutral for this worker). |
 | `instances` | [array](#inferenceworker-instances) | yes | Instances is the list of serving instances on this pod, one per listening port. A data-parallel deployment has multiple instances on a single pod. |
-| `modelCard` | [object](#inferenceworker-modelcard) | yes | ModelCard pins the codec policy for the base model this worker serves. |
+| `kvConnectors` | array | no | KvConnectors is the ordered list of KV-transfer connectors a vLLM engine was launched with, as the engine names them: its `kv_transfer_config.kv_connector`, or the members of a `MultiConnector`. The order is the engine's `MultiConnector` member order, which decides the member a decoder hands a remote prefill to: the first one that claims it, with no fallback to a later one. Each name appears once, at its first position. The gateway takes a group's PD connector from what its prefill and decode workers report. Unset when the engine does not report its configuration. |
+| `modelCard` | [object](#inferenceworker-modelcard) | yes | ModelCard reports the model this worker serves. |
+| `morehPdEarlyDecodeHandoff` | boolean | no | MorehPdEarlyDecodeHandoff reports whether the engine's Moreh TT KV connector loads KV into the decoder while prefill still runs (its `moreh_pd_early_decode_handoff`). The gateway sends a decode alongside its prefill only to a group whose decoders all report true. Unset when the engine runs no Moreh TT KV connector. |
 | `optimalMinTokens` | integer | no | OptimalMinTokens is the smallest prompt (in tokens) this worker is well-suited for. Sourced from the pod label `mif.moreh.io/aigateway.optimal-min-tokens`. Omitting the field or setting it to 0 are equivalent — both mean "no advertised minimum" to the token-length scorer. |
+| `p2pFailFast` | boolean | no | P2pFailFast reports whether this worker's vLLM p2p tier may take part in p2p KV pulls: true when the engine runs an OffloadingConnector whose `TieringOffloadingSpec` has a `p2p` secondary tier and the engine's vLLM release is v0.34.0 or later, false when it runs the tier on an earlier release, which waits forever on a source whose port is dead. Unset when the engine runs no p2p tier or reports no release; the gateway pulls KV only between workers that report true. |
 | `podIP` | string | yes | PodIP is the IP address of the inference worker pod. |
 | `role` | string | no | Role indicates whether this worker handles prefill, decode, or both (e2e). |
 
@@ -155,19 +174,14 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `models` | array | yes | Models is the list of models served by this instance. |
+| `p2pPort` | integer | no | P2pPort is the port this instance's vLLM p2p tier listens on for peers' KV requests: the tier's `port`, else the engine's `VLLM_P2P_SIDE_CHANNEL_PORT`, plus its data-parallel index. Unset when the engine runs no p2p tier, or when the tier binds an address no other pod can reach: a loopback or unspecified one, such as vLLM's default `localhost`. |
 | `port` | integer | yes | Port is the TCP port this instance listens on. |
 
 ### `modelCard` {#inferenceworker-modelcard}
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `bypass` | boolean | no | Bypass forwards OpenAI-native requests to the engine unchanged instead of running the gateway codec; renderer and parsers are unused when set. |
-| `kvCacheBlockSize` | integer | no | KvCacheBlockSize is the engine's KV block size in tokens per block; it must match the serving engine's configured block size. Defaults to 16. |
 | `maxModelLen` | integer | no | MaxModelLen overrides `config.json::max_position_embeddings`. |
 | `name` | string | yes | Name is the base model identifier (e.g., "meta-llama/Llama-3-8B"). |
-| `reasoningParser` | string | no | ReasoningParser selects the reasoning parser, if any. |
-| `renderer` | string | yes | Renderer selects the prompt renderer. |
 | `servedName` | string | no | ServedName overrides the client-facing model identity for this worker's serving configuration. Unset means the base model name is served. |
-| `thinkingTemplateArgs` | object | no | ThinkingTemplateArgs projects thinking state into template arguments. |
-| `toolCallParser` | string | no | ToolCallParser selects the tool-call parser, if any. |
 {/* AUTO-GENERATED:aigateway-crd-inferenceworker END */}

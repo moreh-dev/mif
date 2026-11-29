@@ -32,7 +32,9 @@ An `InferenceService` describes a model deployment — the inference engine, the
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#inferenceservice-parallelism}
 
@@ -43,6 +45,7 @@ An `InferenceService` describes a model deployment — the inference engine, the
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `rolloutStrategy` {#inferenceservice-rolloutstrategy}
@@ -134,7 +137,9 @@ An `InferenceServiceTemplate` is a reusable fragment of `InferenceService` spec.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#inferenceservicetemplate-parallelism}
 
@@ -145,6 +150,7 @@ An `InferenceServiceTemplate` is a reusable fragment of `InferenceService` spec.
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `runtimeBaseRef` {#inferenceservicetemplate-runtimebaseref}
@@ -184,7 +190,9 @@ A `ClusterInferenceServiceTemplate` is the cluster-scoped form of `InferenceServ
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#clusterinferenceservicetemplate-parallelism}
 
@@ -195,6 +203,7 @@ A `ClusterInferenceServiceTemplate` is the cluster-scoped form of `InferenceServ
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `runtimeBaseRef` {#clusterinferenceservicetemplate-runtimebaseref}
@@ -233,7 +242,9 @@ A `RuntimeBase` is a cluster-scoped set of engine-level defaults maintained by a
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#runtimebase-parallelism}
 
@@ -244,6 +255,7 @@ A `RuntimeBase` is a cluster-scoped set of engine-level defaults maintained by a
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `service` {#runtimebase-service}
