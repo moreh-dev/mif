@@ -1,6 +1,6 @@
 ---
 name: guide-heimdall
-description: Expert guide for configuring and deploying Heimdall, the request-routing subsystem of the MoAI Inference Framework. Use this skill when working with the AIGateway and SchedulingProfile custom resources, scheduling plugins (scorers and pickers), e2e vs pd (prefill/decode) routing with its internal role filtering, binding InferenceServices to a gateway via the mif.moreh.io/aigateway label, deploying the Heimdall operator, or troubleshooting request routing across inference pods in Kubernetes.
+description: Expert guide for configuring and deploying Heimdall, the request-routing subsystem of the MoAI Inference Framework. Use this skill when working with the AIGateway, SchedulingProfile, and ModelCard custom resources, scheduling plugins (scorers, pickers, filters, admission plugins, and p2p-kv-source), e2e vs pd (prefill/decode) routing with its internal role filtering, binding InferenceServices to a gateway via the mif.moreh.io/aigateway label, deploying the Heimdall operator, or troubleshooting request routing across inference pods in Kubernetes.
 ---
 
 # Heimdall — Expert Guide
@@ -32,7 +32,7 @@ For field-level CRD detail and the full plugin catalog beyond this guide, consul
 | Topic | Local path | URL (fallback) |
 | --- | --- | --- |
 | CRD field reference (`AIGateway`, `SchedulingProfile`, `InferenceWorker`, `ModelCard`) | `website/docs/reference/heimdall/usage.mdx` | https://docs.moreh.io/dev/reference/heimdall/usage/ |
-| Plugin catalog (scorers, pickers) | `website/docs/reference/heimdall/plugins.mdx` | https://docs.moreh.io/dev/reference/heimdall/plugins/ |
+| Plugin catalog (scorers, pickers, filters, admissions, others) | `website/docs/reference/heimdall/plugins.mdx` | https://docs.moreh.io/dev/reference/heimdall/plugins/ |
 | End-to-end quickstart | `website/docs/getting-started/quickstart.mdx` | https://docs.moreh.io/dev/getting-started/quickstart/ |
 | Operator install (prerequisites) | `website/docs/getting-started/prerequisites.mdx` | https://docs.moreh.io/dev/getting-started/prerequisites/ |
 
@@ -55,7 +55,7 @@ flowchart LR
 
 1. The **gateway** (run from an `AIGateway`) receives the request.
 2. The `AIGateway` binds the request's model to a `SchedulingProfile` (the reserved model `default` is the fallback).
-3. The profile's **scorers** each assign a score to every candidate pod; the **picker** selects the destination.
+3. The profile's **filters**, if any, narrow the candidate pods, its **scorers** each assign a score to every remaining candidate, and the **picker** selects the destination.
 4. In `pd` mode the profile first splits into `prefill` and `decode` sub-profiles (an internal `role-filter` keeps the pods of the matching role).
 5. The gateway forwards the request to the chosen pod.
 
@@ -74,13 +74,16 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | --- | --- | --- |
 | Scorer | Assigns a score to each candidate pod | Active only when referenced from a profile's `pluginRefs` |
 | Picker | Selects the final pod from the scored candidates | Active only when referenced from a profile's `pluginRefs` |
-| Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically in `pd` mode; not user-declared |
+| Filter (`prefix-cache-affinity-filter`) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
+| Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically into the `prefill` and `decode` sub-profiles of `pd` mode, before any referenced filter; not user-declared |
+| Admission (`admission-gate`, `metric-saturation-detector`, `slo-saturation-detector`) | The gate refuses a request (HTTP 429) when every endpoint in the role pool it would be scheduled onto is saturated; a detector decides saturation | Profile-level: declared in `spec.plugins`, not referenced from `pluginRefs` (such a reference is ignored with a warning); the gate names its detector in `config.detector` |
+| Other (`p2p-kv-source`) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
 
 ---
 
 ## Configuration
 
-Heimdall is configured by authoring two custom resources — `AIGateway` and `SchedulingProfile` (the third, `InferenceWorker`, is created automatically by the gateway sidecar). There is no `heimdall-values.yaml` plugin config.
+Heimdall is configured by authoring `AIGateway` and `SchedulingProfile`, plus `ModelCard` when a gateway serves `UserModel`s through `spec.userModelRefs`. The fourth resource, `InferenceWorker`, is created automatically by the gateway sidecar. There is no `heimdall-values.yaml` plugin config.
 
 ### SchedulingProfile (cluster-scoped)
 
@@ -91,7 +94,7 @@ metadata:
   name: <profileName>
 spec:
   profileHandler: e2e            # "e2e" (one profile) or "pd" (prefill + decode)
-  plugins:                       # declare the available scorer/picker plugins
+  plugins:                       # declare the available plugins
     - type: <pluginType>         # e.g. inflight-requests-scorer, max-score-picker
       name: <alias>              # optional; defaults to the type
       config:                    # optional; only some plugins take config
@@ -158,6 +161,7 @@ Start simple; add scorers only when metrics justify it. All scorers are declared
 | `kv-utilization-scorer` | pod with lower KV utilization | |
 | `kv-cache-utilization-scorer` | pod with lower KV cache occupancy | uses the worker's advertised cache capacity |
 | `token-length-scorer` | pod suited to the prompt length | |
+| `token-load-scorer` | pod with the least prefill queued, counting this prompt's uncached part | |
 | `prefix-cache-scorer` | pod likely holding the prompt's prefix | **takes config** (below) |
 | `constant-scorer` | (fixed score) | testing / tie-breaking |
 
@@ -224,7 +228,7 @@ spec:
 
 ### Pattern 2 — prefill/decode disaggregated
 
-Separate prefill and decode pods. `role-filter` is applied internally per sub-profile; you only declare scorers/picker.
+Separate prefill and decode pods. `role-filter` is applied internally per sub-profile, so you do not declare it.
 
 ```yaml
 apiVersion: heimdall.moreh.io/v1alpha1

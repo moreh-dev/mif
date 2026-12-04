@@ -44,7 +44,7 @@ spec:
 Adapted from: heimdall-aigateway `tests/scenarios/routing-pd-dp/pd-profile.yaml`
 
 Separate prefill and decode pods. The `role-filter` is applied internally per
-sub-profile — you declare only scorers and a picker. Each prefill pod must carry
+sub-profile, so you do not declare it. Each prefill pod must carry
 `mif.moreh.io/role: prefill` and each decode pod `mif.moreh.io/role: decode` (the
 label is set on the `InferenceService`, directly or via its prefill/decode preset).
 Use for: large-scale deployments with distinct prefill/decode resource profiles.
