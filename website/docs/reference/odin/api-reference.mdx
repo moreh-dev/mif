@@ -4,7 +4,7 @@ sidebar_label: API Reference
 sidebar_position: 1
 ---
 
-Odin serves models on Kubernetes through four custom resources in the `odin.moreh.io/v1alpha1` API group. `InferenceService` (namespaced) is a running inference deployment. `InferenceServiceTemplate` (namespaced) and `ClusterInferenceServiceTemplate` (cluster-scoped) are reusable spec fragments that an `InferenceService` can reference. `RuntimeBase` (cluster-scoped) carries the engine-level defaults that sit underneath them.
+Odin serves models on Kubernetes through five custom resources in the `odin.moreh.io/v1alpha1` API group. `InferenceService` (namespaced) is a running inference deployment. `InferenceServiceTemplate` (namespaced) and `ClusterInferenceServiceTemplate` (cluster-scoped) are reusable spec fragments that an `InferenceService` can reference. `RuntimeBase` (cluster-scoped) carries the engine-level defaults that sit underneath them. `UserModel` (namespaced) publishes one model name and owns the `InferenceService`s that serve it.
 
 ## InferenceService
 
@@ -32,7 +32,9 @@ An `InferenceService` describes a model deployment — the inference engine, the
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#inferenceservice-parallelism}
 
@@ -43,6 +45,7 @@ An `InferenceService` describes a model deployment — the inference engine, the
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `rolloutStrategy` {#inferenceservice-rolloutstrategy}
@@ -134,7 +137,9 @@ An `InferenceServiceTemplate` is a reusable fragment of `InferenceService` spec.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#inferenceservicetemplate-parallelism}
 
@@ -145,6 +150,7 @@ An `InferenceServiceTemplate` is a reusable fragment of `InferenceService` spec.
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `runtimeBaseRef` {#inferenceservicetemplate-runtimebaseref}
@@ -184,7 +190,9 @@ A `ClusterInferenceServiceTemplate` is the cluster-scoped form of `InferenceServ
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#clusterinferenceservicetemplate-parallelism}
 
@@ -195,6 +203,7 @@ A `ClusterInferenceServiceTemplate` is the cluster-scoped form of `InferenceServ
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `runtimeBaseRef` {#clusterinferenceservicetemplate-runtimebaseref}
@@ -233,7 +242,9 @@ A `RuntimeBase` is a cluster-scoped set of engine-level defaults maintained by a
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | Name is the model identifier (e.g. HuggingFace model ID). |
+| `baseModel` | string | no | BaseModel is the checkpoint the engine loads (e.g. HuggingFace model ID). It is also the key a ModelCard is matched on. |
+| `name` | string | no | Name is the model identifier (e.g. HuggingFace model ID). It is kept so existing InferenceServices and runtime bases that read it keep working; new ones set baseModel, which only newer runtime bases read. |
+| `servedModel` | string | no | ServedModel is the name the engine serves the model under. Runtime bases that read it fall back to baseModel when it is empty; older ones read only name. The value is placed into the engine's launch command, so the character set is restricted to what a model identifier needs. |
 
 ### `parallelism` {#runtimebase-parallelism}
 
@@ -244,6 +255,7 @@ A `RuntimeBase` is a cluster-scoped set of engine-level defaults maintained by a
 | `dataRPCPort` | integer | no | DataRPCPort is the data parallelism RPC port. |
 | `expert` | boolean | no | Expert enables expert parallelism. |
 | `pipeline` | integer | no | Pipeline parallelism size. |
+| `ring` | integer | no | Ring (sequence) parallelism size. Active when &gt;= 2. |
 | `tensor` | integer | no | Tensor parallelism size. |
 
 ### `service` {#runtimebase-service}
@@ -252,3 +264,73 @@ A `RuntimeBase` is a cluster-scoped set of engine-level defaults maintained by a
 | --- | --- | --- | --- |
 | `target` | string | no | Target specifies which pods receive the InferenceService label for Service endpoint selection. For LeaderWorkerSet: leader (rank-0 only), workers (worker pods only), all, or auto. For Deployment: target is ignored; label is always applied. |
 {/* AUTO-GENERATED:odin-crd-runtimebase END */}
+
+---
+
+## UserModel
+
+A `UserModel` (short name `um`) publishes one model name and owns the `InferenceService`s that serve it, its members. It is the resource an `AIGateway` lists in `spec.userModelRefs` to serve a model; see [ModelCard](../heimdall/usage.mdx#modelcard) for how the gateway chooses the codec policy for it.
+
+`spec.groups` partitions the members into sets that may be paired with one another, such as the prefill and decode of one engine version. A request is served within one group, so members of different groups are never paired. Each group has a `name` and two kinds of members:
+
+- `inferenceServices`: members the group creates. The controller creates one `InferenceService` per entry, named `<usermodel>-<group>-<entry name>`, writes the entry's `spec` over it on every reconcile, and deletes it when the entry is removed. If the removed entry's `InferenceService` is named in `inferenceServiceRefs`, it is released instead: the `UserModel` drops its owner reference, so it is not deleted with the `UserModel`, keeps its labels and keeps serving as an adopted member. Group and entry names cannot contain `-`.
+- `inferenceServiceRefs`: existing `InferenceService`s in the same namespace, adopted as members by name. They are never written to or deleted.
+
+The controller publishes the checkpoints and the model name in the status:
+
+- `status.baseModel` is every checkpoint the members serve: each member's rendered `spec.model.baseModel` (`model.name` when that is empty), sorted and deduplicated. The Heimdall operator matches it against the `ModelCard`s.
+- `status.servedModel` is the name the model is published under. A set `spec.servedModel` is always published. Otherwise the name is derived from `status.baseModel` and exists only while it holds exactly one checkpoint, so the derived name is empty while no member serves a checkpoint or while the members serve several. To publish a model whose members serve several checkpoints, set `spec.servedModel`; until then the `MembersConsistent` condition is `False` with reason `ServedModelRequired`. A set `spec.servedModel` is also written to `spec.model.servedModel` of every member the `UserModel` creates.
+
+When an `AIGateway` references a `UserModel`, the Heimdall operator sets the `mif.moreh.io/aigateway` label on the `UserModel`, and the controller copies the `UserModel`'s `mif.moreh.io/` labels to the members it creates, so their pods join that gateway. Adopted members are not written, so the label does not reach them.
+
+A `UserModel` carries one gateway label, so one `AIGateway` serves it. The Heimdall admission webhook rejects an `AIGateway` create or update that adds a reference to a `UserModel` that another `AIGateway` in the same namespace, not being deleted, already references. References that already exist are not checked, so a duplicate created earlier is not rejected; in that case only the first of the referencing gateways by name sets the label.
+
+`metadata.name` must be at most 63 characters and must not contain dots, because it is used as a label value and as a prefix of the members' Service names.
+
+**Spec**
+
+{/* Regenerated by automation — do not edit inside the markers. See website/AGENTS.md. */}
+{/* AUTO-GENERATED:odin-crd-usermodel START */}
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `groups` | array | no | Groups partition the members into sets that may be paired with one another, such as the prefill and decode of one engine version. A request is served within one group, so members of different groups are never paired. |
+| `servedModel` | string | no | ServedModel overrides the name this model is published under. Set it only to publish under a name that differs from the checkpoint — an alias or a canary served from the same weights. Left unset, the published name is derived from status.baseModel, which is what keeps the common case from spelling the same model identifier out twice. Setting it also pins the published name: a derived one follows status.baseModel, so swapping a member's preset for one that declares a different checkpoint moves the name callers ask for with it. The resolved name — this value or the derived one — is status.servedModel, and that is what consumers read. The value is written to spec.model.servedModel of every member this UserModel creates; a runtime base must read that field for it to reach the engine. It may land as an unquoted word of the launch command, so the character set is restricted to what a model identifier needs: a space would split it into further engine arguments, and a shell metacharacter would escape the command entirely. |
+| `weights` | [object](#usermodel-weights) | no | Weights identifies the volume holding the model weights. Not consumed yet: reserved for wiring the weights into the members. |
+
+### `weights` {#usermodel-weights}
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `claimName` | string | yes | ClaimName is the PersistentVolumeClaim holding the weights. |
+{/* AUTO-GENERATED:odin-crd-usermodel END */}
+
+**Status**
+
+{/* Regenerated by automation — do not edit inside the markers. See website/AGENTS.md. */}
+{/* AUTO-GENERATED:odin-crd-usermodel-status START */}
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `baseModel` | array | no | BaseModel is every checkpoint the members serve, the union of status.groups[].isvcs[].baseModel, sorted and deduplicated. Members may serve different checkpoints, such as a BF16 prefill beside an FP8 decode. A member that has never rendered is left out, having no workload yet, so the set is exactly what is being served. It stays published while the MembersConsistent condition reports a member that has not settled or a refused spec: dropping a checkpoint still being served would let the Heimdall operator pick a card that does not cover it. It is empty only while no member serves one. |
+| `conditions` | [array](#usermodel-conditions) | no | Conditions represent the latest available observations of an object's state. |
+| `groups` | [array](#usermodel-groups) | no | Groups is the current membership, by group: the created members and the adopted refs. |
+| `observedGeneration` | integer | no | ObservedGeneration reflects the UserModel's metadata.generation that this status was reconciled against. |
+| `servedModel` | string | no | ServedModel is the name this model is published under: spec.servedModel when it is set, otherwise the one entry of status.baseModel. It is the gateway's join key on live workers, and the only place to read it — spec.servedModel is empty whenever the name is derived. A name is derived only from a single checkpoint. Empty while baseModel is empty or holds more than one checkpoint: a name that cannot be derived is left unpublished rather than guessed. |
+
+### `conditions` {#usermodel-conditions}
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lastTransitionTime` | string | yes | lastTransitionTime is the last time the condition transitioned from one status to another. This should be when the underlying condition changed. If that is not known, then using the time when the API field changed is acceptable. |
+| `message` | string | yes | message is a human readable message indicating details about the transition. This may be an empty string. |
+| `observedGeneration` | integer | no | observedGeneration represents the .metadata.generation that the condition was set based upon. For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date with respect to the current state of the instance. |
+| `reason` | string | yes | reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty. |
+| `status` | string | yes | status of the condition, one of True, False, Unknown. |
+| `type` | string | yes | type of condition in CamelCase or in foo.example.com/CamelCase. |
+
+### `groups` {#usermodel-groups}
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `isvcs` | array | no | ISVCs are the group's member InferenceServices. A declared member whose InferenceService is missing, or is not this UserModel's, is listed only while it holds a checkpoint an earlier status published for it. |
+| `name` | string | yes | Name is the group's name in spec.groups. |
+{/* AUTO-GENERATED:odin-crd-usermodel-status END */}

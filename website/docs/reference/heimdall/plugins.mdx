@@ -38,6 +38,7 @@ Scores by KV cache prefix affinity: workers with more contiguous cached blocks s
 | `transform` | string | `linear` | `linear`, `logistic` |
 | `k` | number | `14.0` |  |
 | `x0` | number | `0.7` |  |
+| `tierWeights` | object |  |  |
 
 ### `running-requests-scorer`
 
@@ -46,6 +47,10 @@ Scores lower running request counts higher with inverse min-max normalization.
 ### `token-length-scorer`
 
 Scores candidates by how well their advertised `optimalMinTokens` matches the prompt length, max-normalized so the best candidate is `1.0`.
+
+### `token-load-scorer`
+
+Scores workers by the prefill they would have queued with this request: the uncached prompt tokens already sent to them and not yet prefilled, plus the part of this prompt they do not hold in cache.
 
 ### `waiting-requests-scorer`
 
@@ -65,6 +70,12 @@ Uniformly selects a candidate at random, ignoring scores entirely.
 
 Weighted random selection using scores as weights.
 
+## Filters
+
+### `prefix-cache-affinity-filter`
+
+Narrows candidates to the workers that already hold most of the prompt in their KV cache, so a repeated or continued prompt reuses that cache instead of being prefilled again.
+
 ## Admissions
 
 ### `admission-gate`
@@ -78,4 +89,10 @@ Saturation from the engine's scraped load gauges: an endpoint is saturated once 
 ### `slo-saturation-detector`
 
 Saturation as predicted latency against two targets: time-to-first-token from the prefill work queued on the endpoint, judged against the SLO less the prefill cost of a reference request of `ttftSloIsl` tokens — so the axis bounds queueing delay and admits any length once the queue is short enough; and time-per-output-token from the endpoint's total context plus this request's full input (never discounted — decode attention reads cached KV every step).
+
+## Others
+
+### `p2p-kv-source`
+
+Lets a request routed to a worker that lacks part of the prompt's prefix KV fetch it from another worker's CPU offload tier, instead of computing it again, when fetching is predicted to be faster by more than `minGainMs`.
 {/* AUTO-GENERATED:aigateway-plugins END */}

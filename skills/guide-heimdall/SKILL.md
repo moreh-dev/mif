@@ -1,6 +1,6 @@
 ---
 name: guide-heimdall
-description: Expert guide for configuring and deploying Heimdall, the request-routing subsystem of the MoAI Inference Framework. Use this skill when working with the AIGateway and SchedulingProfile custom resources, scheduling plugins (scorers and pickers), e2e vs pd (prefill/decode) routing with its internal role filtering, binding InferenceServices to a gateway via the mif.moreh.io/aigateway label, deploying the Heimdall operator, or troubleshooting request routing across inference pods in Kubernetes.
+description: Expert guide for configuring and deploying Heimdall, the request-routing subsystem of the MoAI Inference Framework. Use this skill when working with the AIGateway, SchedulingProfile, and ModelCard custom resources, scheduling plugins (scorers, pickers, filters, admission plugins, and p2p-kv-source), e2e vs pd (prefill/decode) routing with its internal role filtering, binding InferenceServices to a gateway via the mif.moreh.io/aigateway label, deploying the Heimdall operator, or troubleshooting request routing across inference pods in Kubernetes.
 ---
 
 # Heimdall — Expert Guide
@@ -12,13 +12,14 @@ Heimdall is the request-routing subsystem of the MoAI Inference Framework (MIF).
 - **Heimdall operator** — reconciles an `AIGateway` resource into a gateway `Deployment` and `Service`, and injects the gateway sidecar into the inference pods bound to that gateway.
 - **Gateway runtime** — the request entrypoint. It receives every request through a single endpoint and routes each one to an inference pod according to the selected `SchedulingProfile`.
 
-Heimdall works with three custom resources in the `heimdall.moreh.io/v1alpha1` group:
+Heimdall works with four custom resources in the `heimdall.moreh.io/v1alpha1` group:
 
 | Resource | Scope | Who writes it | Purpose |
 | --- | --- | --- | --- |
 | `AIGateway` | namespaced | operator user | one gateway deployment; binds request models to scheduling profiles |
 | `SchedulingProfile` | cluster-scoped | operator user | routing rules: the scorers and picker that select the destination pod |
 | `InferenceWorker` | namespaced | the gateway sidecar (not authored by hand) | advertises one inference pod (address, framework, role, models) to the gateway |
+| `ModelCard` | cluster-scoped | operator user (immutable: a change is a new card) | codec policy for a set of checkpoints; the operator matches it to each `AIGateway.spec.userModelRefs` entry by the UserModel's `status.baseModel` |
 
 **This skill covers:** authoring `SchedulingProfile` and `AIGateway`, choosing scheduling plugins, e2e vs pd routing, binding InferenceServices to a gateway, deploying the Heimdall operator, and troubleshooting routing.
 
@@ -30,8 +31,8 @@ For field-level CRD detail and the full plugin catalog beyond this guide, consul
 
 | Topic | Local path | URL (fallback) |
 | --- | --- | --- |
-| CRD field reference (`AIGateway`, `SchedulingProfile`, `InferenceWorker`) | `website/docs/reference/heimdall/usage.mdx` | https://docs.moreh.io/dev/reference/heimdall/usage/ |
-| Plugin catalog (scorers, pickers) | `website/docs/reference/heimdall/plugins.mdx` | https://docs.moreh.io/dev/reference/heimdall/plugins/ |
+| CRD field reference (`AIGateway`, `SchedulingProfile`, `InferenceWorker`, `ModelCard`) | `website/docs/reference/heimdall/usage.mdx` | https://docs.moreh.io/dev/reference/heimdall/usage/ |
+| Plugin catalog (scorers, pickers, filters, admissions, others) | `website/docs/reference/heimdall/plugins.mdx` | https://docs.moreh.io/dev/reference/heimdall/plugins/ |
 | End-to-end quickstart | `website/docs/getting-started/quickstart.mdx` | https://docs.moreh.io/dev/getting-started/quickstart/ |
 | Operator install (prerequisites) | `website/docs/getting-started/prerequisites.mdx` | https://docs.moreh.io/dev/getting-started/prerequisites/ |
 
@@ -54,7 +55,7 @@ flowchart LR
 
 1. The **gateway** (run from an `AIGateway`) receives the request.
 2. The `AIGateway` binds the request's model to a `SchedulingProfile` (the reserved model `default` is the fallback).
-3. The profile's **scorers** each assign a score to every candidate pod; the **picker** selects the destination.
+3. The profile's **filters**, if any, narrow the candidate pods, its **scorers** each assign a score to every remaining candidate, and the **picker** selects the destination.
 4. In `pd` mode the profile first splits into `prefill` and `decode` sub-profiles (an internal `role-filter` keeps the pods of the matching role).
 5. The gateway forwards the request to the chosen pod.
 
@@ -73,13 +74,16 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | --- | --- | --- |
 | Scorer | Assigns a score to each candidate pod | Active only when referenced from a profile's `pluginRefs` |
 | Picker | Selects the final pod from the scored candidates | Active only when referenced from a profile's `pluginRefs` |
-| Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically in `pd` mode; not user-declared |
+| Filter (`prefix-cache-affinity-filter`) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
+| Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically into the `prefill` and `decode` sub-profiles of `pd` mode, before any referenced filter; not user-declared |
+| Admission (`admission-gate`, `metric-saturation-detector`, `slo-saturation-detector`) | The gate refuses a request (HTTP 429) when every endpoint in the role pool it would be scheduled onto is saturated; a detector decides saturation | Profile-level: declared in `spec.plugins`, not referenced from `pluginRefs` (such a reference is ignored with a warning); the gate names its detector in `config.detector` |
+| Other (`p2p-kv-source`) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
 
 ---
 
 ## Configuration
 
-Heimdall is configured by authoring two custom resources — `AIGateway` and `SchedulingProfile` (the third, `InferenceWorker`, is created automatically by the gateway sidecar). There is no `heimdall-values.yaml` plugin config.
+Heimdall is configured by authoring `AIGateway` and `SchedulingProfile`, plus `ModelCard` when a gateway serves `UserModel`s through `spec.userModelRefs`. The fourth resource, `InferenceWorker`, is created automatically by the gateway sidecar. There is no `heimdall-values.yaml` plugin config.
 
 ### SchedulingProfile (cluster-scoped)
 
@@ -90,7 +94,7 @@ metadata:
   name: <profileName>
 spec:
   profileHandler: e2e            # "e2e" (one profile) or "pd" (prefill + decode)
-  plugins:                       # declare the available scorer/picker plugins
+  plugins:                       # declare the available plugins
     - type: <pluginType>         # e.g. inflight-requests-scorer, max-score-picker
       name: <alias>              # optional; defaults to the type
       config:                    # optional; only some plugins take config
@@ -157,6 +161,7 @@ Start simple; add scorers only when metrics justify it. All scorers are declared
 | `kv-utilization-scorer` | pod with lower KV utilization | |
 | `kv-cache-utilization-scorer` | pod with lower KV cache occupancy | uses the worker's advertised cache capacity |
 | `token-length-scorer` | pod suited to the prompt length | |
+| `token-load-scorer` | pod with the least prefill queued, counting this prompt's uncached part | |
 | `prefix-cache-scorer` | pod likely holding the prompt's prefix | **takes config** (below) |
 | `constant-scorer` | (fixed score) | testing / tie-breaking |
 
@@ -181,7 +186,7 @@ spec:
         x0: 0.7
 ```
 
-The scorer's block size must match the engine's KV block size, and this is handled automatically: each pod's `InferenceWorker` advertises `modelCard.kvCacheBlockSize` (read from the engine) and the scorer uses that value. You do not set it on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning and uses the InferenceWorker value).
+The scorer's block size must match the engine's KV block size, and this is handled automatically: the gateway learns it from the `BlockStored` KV events each pod publishes (a stored block's token count), taking the largest full-attention block size among the pods serving the request's model, and falls back to 16 tokens until one of them has published a block. The pods must publish KV events (for vLLM presets, `ISVC_USE_KV_EVENTS: "true"`). You do not set the block size on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning).
 
 **Combining scorers:** give each a `weight` in the profile's `pluginRefs`; a higher weight has more influence on the final score.
 
@@ -223,7 +228,7 @@ spec:
 
 ### Pattern 2 — prefill/decode disaggregated
 
-Separate prefill and decode pods. `role-filter` is applied internally per sub-profile; you only declare scorers/picker.
+Separate prefill and decode pods. `role-filter` is applied internally per sub-profile, so you do not declare it.
 
 ```yaml
 apiVersion: heimdall.moreh.io/v1alpha1
@@ -305,7 +310,7 @@ helm repo update moreh
 - **cert-manager** — required by the operator's admission webhooks.
 - **CRDs** (packaged separately so their lifecycle is independent of the operators):
   ```shell
-  helm upgrade -i heimdall-crd moreh/heimdall-crd --version <heimdall-crd-version> -n mif --create-namespace  # AIGateway
+  helm upgrade -i heimdall-crd moreh/heimdall-crd --version <heimdall-crd-version> -n mif --create-namespace  # AIGateway, ModelCard
   helm upgrade -i heimdall-aigateway-crd moreh/heimdall-aigateway-crd --version <heimdall-aigateway-crd-version> -n mif  # SchedulingProfile, InferenceWorker
   ```
 - **Heimdall operator** — reconciles `AIGateway` and injects the gateway sidecar. Install it after Odin's `InferenceService` CRD (it injects sidecars into Odin-managed pods):
@@ -369,6 +374,6 @@ Expect a `Running` gateway pod. The operator also creates the gateway `Service`.
 1. **Start simple.** `inflight-requests-scorer` + `max-score-picker` in an `e2e` profile covers most cases; add scorers only when metrics show a need.
 2. **Declare, then reference.** Every plugin in a profile's `pluginRefs` must be declared in `spec.plugins`.
 3. **Set weights explicitly** when combining scorers — the relative weights encode your routing priority.
-4. **Don't set `blockSize` on `prefix-cache-scorer`.** The block size that must match the engine is sourced automatically from the pod's `InferenceWorker` (`modelCard.kvCacheBlockSize`); a `config.blockSize` key is deprecated and ignored (the gateway warns and uses the InferenceWorker value). Tune the scorer via `transform`/`k`/`x0` instead.
+4. **Don't set `blockSize` on `prefix-cache-scorer`.** The gateway learns the block size that must match the engine from the KV events the pods publish; a `config.blockSize` key is deprecated and ignored (the gateway logs a warning). Tune the scorer via `transform`/`k`/`x0` instead.
 5. **Use one binding label.** Route pods to a gateway only through `mif.moreh.io/aigateway`; add `mif.moreh.io/role` for pd.
 6. **Let the operator manage the gateway image.** Pin `spec.image.tag` only when you must; otherwise the operator keeps it current.

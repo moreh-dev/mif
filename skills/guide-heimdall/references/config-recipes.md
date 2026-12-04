@@ -44,7 +44,7 @@ spec:
 Adapted from: heimdall-aigateway `tests/scenarios/routing-pd-dp/pd-profile.yaml`
 
 Separate prefill and decode pods. The `role-filter` is applied internally per
-sub-profile — you declare only scorers and a picker. Each prefill pod must carry
+sub-profile, so you do not declare it. Each prefill pod must carry
 `mif.moreh.io/role: prefill` and each decode pod `mif.moreh.io/role: decode` (the
 label is set on the `InferenceService`, directly or via its prefill/decode preset).
 Use for: large-scale deployments with distinct prefill/decode resource profiles.
@@ -116,9 +116,9 @@ spec:
 ## Recipe 4: End-to-end, prefix-cache-aware [unverified]
 
 Adds `prefix-cache-scorer` for prompts that share prefixes (system prompts,
-few-shot templates). The block size that must match the engine is sourced
-automatically from the pod's `InferenceWorker` (`modelCard.kvCacheBlockSize`) —
-it is not set on the scorer (`config.blockSize` is deprecated and ignored).
+few-shot templates). The block size that must match the engine is learned
+automatically from the KV events the pods publish — it is not set on the
+scorer (`config.blockSize` is deprecated and ignored).
 Weights are illustrative — tune to your workload.
 Use for: shared-prefix / templated-prompt workloads.
 
