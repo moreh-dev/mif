@@ -47,7 +47,7 @@ spec:
 kubectl apply -f prefix-cache-profile.yaml
 ```
 
-The `prefix-cache-scorer` takes optional `config` fields for score normalization and transform — see the [Plugins reference](../reference/heimdall/plugins.mdx#prefix-cache-scorer) for the full table with defaults. The KV block size is **not** set on the scorer: it is sourced from each pod's `InferenceWorker` (`modelCard.kvCacheBlockSize`), so the scorer always uses the same block size as the engine.
+The `prefix-cache-scorer` takes optional `config` fields for score normalization and transform — see the [Plugins reference](../reference/heimdall/plugins.mdx#prefix-cache-scorer) for the full table with defaults. The KV block size is **not** set on the scorer: the gateway learns it from the KV events the pods publish (see [Token processor](#token-processor)), so the scorer hashes at the same block size as the engine. A `config.blockSize` key is ignored, and the gateway logs a deprecation warning when it is present.
 
 Bind this `SchedulingProfile` to the gateway through the `AIGateway`'s `schedulingProfiles` field, as shown in the [deployment example](#3-bind-the-profile-to-the-gateway) below.
 
@@ -57,7 +57,13 @@ Bind this `SchedulingProfile` to the gateway through the `AIGateway`'s `scheduli
 
 ### Token processor
 
-vLLM uses block hashes to look up prefixes. The scorer emulates this by hashing the request's tokens into blocks of the model's KV block size. That block size is sourced from each pod's `InferenceWorker` (`modelCard.kvCacheBlockSize`, which the sidecar reads from the engine), so the scorer's block hashes stay aligned with the engine's without any manual configuration.
+vLLM uses block hashes to look up prefixes. The scorer emulates this by hashing the request's tokens into blocks of the engine's KV block size. The gateway learns that size from the `BlockStored` events each pod publishes (see [KV block index](#kv-block-index)): a stored block's token count is the pod's block size. For each request, the gateway uses the largest block size observed among the pods that serve the request's model, so the scorer's block hashes stay aligned with the engine's without any manual configuration.
+
+- On a model whose KV cache groups have different block sizes, only full-attention groups (including MLA) set the block size. Sliding-window and other group kinds do not, because their blocks do not hold the whole prefix.
+- Until one of the model's pods has published a block, the scorer hashes in blocks of 16 tokens, the engines' default. Such pods hold no indexed blocks yet, so there is nothing to match at any block size.
+- When a pod's cache is cleared, for example on an engine restart, its block size is forgotten and learned again from its next events.
+
+A pod that does not publish KV events therefore contributes neither a block size nor a cache hit.
 
 ### KV block index
 
@@ -89,7 +95,7 @@ In production environments, it is highly recommended to use **offline hub templa
 
 :::
 
-The `mif.moreh.io/aigateway` label binds these pods to an `AIGateway` named `mif`. The engine's `--block-size` is advertised to the gateway through the pod's `InferenceWorker`, so the `prefix-cache-scorer` automatically uses the same block size — no value is set on the profile.
+The `mif.moreh.io/aigateway` label binds these pods to an `AIGateway` named `mif`. The gateway learns the engine's `--block-size` from the KV events these pods publish, so the `prefix-cache-scorer` automatically uses the same block size — no value is set on the profile.
 
 ```yaml title="llama-prefix-cache.yaml" {6,22}
 apiVersion: odin.moreh.io/v1alpha1
