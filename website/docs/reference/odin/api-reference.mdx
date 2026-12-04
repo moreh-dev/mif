@@ -273,15 +273,17 @@ A `UserModel` (short name `um`) publishes one model name and owns the `Inference
 
 `spec.groups` partitions the members into sets that may be paired with one another, such as the prefill and decode of one engine version. A request is served within one group, so members of different groups are never paired. Each group has a `name` and two kinds of members:
 
-- `inferenceServices`: members the group creates. The controller creates one `InferenceService` per entry, named `<usermodel>-<group>-<entry name>`, writes the entry's `spec` over it on every reconcile, and deletes it when the entry is removed. Group and entry names cannot contain `-`.
+- `inferenceServices`: members the group creates. The controller creates one `InferenceService` per entry, named `<usermodel>-<group>-<entry name>`, writes the entry's `spec` over it on every reconcile, and deletes it when the entry is removed. If the removed entry's `InferenceService` is named in `inferenceServiceRefs`, it is released instead: the `UserModel` drops its owner reference, so it is not deleted with the `UserModel`, keeps its labels and keeps serving as an adopted member. Group and entry names cannot contain `-`.
 - `inferenceServiceRefs`: existing `InferenceService`s in the same namespace, adopted as members by name. They are never written to or deleted.
 
 The controller publishes the checkpoints and the model name in the status:
 
 - `status.baseModel` is every checkpoint the members serve: each member's rendered `spec.model.baseModel` (`model.name` when that is empty), sorted and deduplicated. The Heimdall operator matches it against the `ModelCard`s.
-- `status.servedModel` is the name the model is published under: `spec.servedModel` when set, otherwise the single entry of `status.baseModel`. It stays empty while `status.baseModel` is empty or holds more than one checkpoint. A set `spec.servedModel` is also written to `spec.model.servedModel` of every member the `UserModel` creates.
+- `status.servedModel` is the name the model is published under. A set `spec.servedModel` is always published. Otherwise the name is derived from `status.baseModel` and exists only while it holds exactly one checkpoint, so the derived name is empty while no member serves a checkpoint or while the members serve several. To publish a model whose members serve several checkpoints, set `spec.servedModel`; until then the `MembersConsistent` condition is `False` with reason `ServedModelRequired`. A set `spec.servedModel` is also written to `spec.model.servedModel` of every member the `UserModel` creates.
 
 When an `AIGateway` references a `UserModel`, the Heimdall operator sets the `mif.moreh.io/aigateway` label on the `UserModel`, and the controller copies the `UserModel`'s `mif.moreh.io/` labels to the members it creates, so their pods join that gateway. Adopted members are not written, so the label does not reach them.
+
+A `UserModel` carries one gateway label, so one `AIGateway` serves it. The Heimdall admission webhook rejects an `AIGateway` create or update that adds a reference to a `UserModel` that another `AIGateway` in the same namespace, not being deleted, already references. References that already exist are not checked, so a duplicate created earlier is not rejected; in that case only the first of the referencing gateways by name sets the label.
 
 `metadata.name` must be at most 63 characters and must not contain dots, because it is used as a label value and as a prefix of the members' Service names.
 
