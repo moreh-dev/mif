@@ -120,6 +120,8 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 | `schedulingProfile` | string | no | SchedulingProfile is the SchedulingProfile name for this model. |
 {/* AUTO-GENERATED:aigateway-crd END */}
 
+---
+
 ## SchedulingProfile
 
 A `SchedulingProfile` (group `heimdall.moreh.io/v1alpha1`, cluster-scoped) defines how the gateway selects a destination pod. `spec.profileHandler` is `e2e` or `pd`. `spec.plugins` declares the scorer and picker plugins, and `spec.profiles.<name>.pluginRefs` lists them in evaluation order with an optional `weight`.
@@ -142,6 +144,8 @@ If no `SchedulingProfile` is bound, the gateway falls back to a built-in default
 | `name` | string | no | Name is an optional alias for this plugin instance; it must be non-empty when set. Defaults to Type when omitted. |
 | `type` | string | yes | Type is the plugin type identifier (e.g., "running-requests-scorer", "max-score-picker"). |
 {/* AUTO-GENERATED:aigateway-crd-schedulingprofile END */}
+
+---
 
 ## InferenceWorker
 
