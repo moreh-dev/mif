@@ -70,7 +70,7 @@ Install the Odin CRDs first. CRDs are packaged as a separate chart so their life
 helm upgrade -i odin-crd moreh/odin-crd --version v0.13.0 -n mif --create-namespace
 ```
 
-This installs the `InferenceService` and `InferenceServiceTemplate` custom resource definitions.
+This installs the `InferenceService`, `InferenceServiceTemplate`, `ClusterInferenceServiceTemplate`, and `RuntimeBase` custom resource definitions.
 
 Then install the operator.
 
@@ -98,7 +98,7 @@ helm upgrade -i heimdall-crd moreh/heimdall-crd --version v0.9.0 -n mif
 helm upgrade -i heimdall-aigateway-crd moreh/heimdall-aigateway-crd --version v0.21.0 -n mif
 ```
 
-This installs the `AIGateway` and `SchedulingProfile` custom resource definitions.
+`heimdall-crd` installs the `AIGateway` and `ModelCard` custom resource definitions, and `heimdall-aigateway-crd` installs the `SchedulingProfile` and `InferenceWorker` custom resource definitions.
 
 Then install the operator.
 

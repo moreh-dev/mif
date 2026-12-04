@@ -12,13 +12,14 @@ Heimdall is the request-routing subsystem of the MoAI Inference Framework (MIF).
 - **Heimdall operator** — reconciles an `AIGateway` resource into a gateway `Deployment` and `Service`, and injects the gateway sidecar into the inference pods bound to that gateway.
 - **Gateway runtime** — the request entrypoint. It receives every request through a single endpoint and routes each one to an inference pod according to the selected `SchedulingProfile`.
 
-Heimdall works with three custom resources in the `heimdall.moreh.io/v1alpha1` group:
+Heimdall works with four custom resources in the `heimdall.moreh.io/v1alpha1` group:
 
 | Resource | Scope | Who writes it | Purpose |
 | --- | --- | --- | --- |
 | `AIGateway` | namespaced | operator user | one gateway deployment; binds request models to scheduling profiles |
 | `SchedulingProfile` | cluster-scoped | operator user | routing rules: the scorers and picker that select the destination pod |
 | `InferenceWorker` | namespaced | the gateway sidecar (not authored by hand) | advertises one inference pod (address, framework, role, models) to the gateway |
+| `ModelCard` | cluster-scoped | operator user (immutable: a change is a new card) | codec policy for a set of checkpoints; the operator matches it to each `AIGateway.spec.userModelRefs` entry by the UserModel's `status.baseModel` |
 
 **This skill covers:** authoring `SchedulingProfile` and `AIGateway`, choosing scheduling plugins, e2e vs pd routing, binding InferenceServices to a gateway, deploying the Heimdall operator, and troubleshooting routing.
 
@@ -30,7 +31,7 @@ For field-level CRD detail and the full plugin catalog beyond this guide, consul
 
 | Topic | Local path | URL (fallback) |
 | --- | --- | --- |
-| CRD field reference (`AIGateway`, `SchedulingProfile`, `InferenceWorker`) | `website/docs/reference/heimdall/usage.mdx` | https://docs.moreh.io/dev/reference/heimdall/usage/ |
+| CRD field reference (`AIGateway`, `SchedulingProfile`, `InferenceWorker`, `ModelCard`) | `website/docs/reference/heimdall/usage.mdx` | https://docs.moreh.io/dev/reference/heimdall/usage/ |
 | Plugin catalog (scorers, pickers) | `website/docs/reference/heimdall/plugins.mdx` | https://docs.moreh.io/dev/reference/heimdall/plugins/ |
 | End-to-end quickstart | `website/docs/getting-started/quickstart.mdx` | https://docs.moreh.io/dev/getting-started/quickstart/ |
 | Operator install (prerequisites) | `website/docs/getting-started/prerequisites.mdx` | https://docs.moreh.io/dev/getting-started/prerequisites/ |
@@ -305,7 +306,7 @@ helm repo update moreh
 - **cert-manager** — required by the operator's admission webhooks.
 - **CRDs** (packaged separately so their lifecycle is independent of the operators):
   ```shell
-  helm upgrade -i heimdall-crd moreh/heimdall-crd --version <heimdall-crd-version> -n mif --create-namespace  # AIGateway
+  helm upgrade -i heimdall-crd moreh/heimdall-crd --version <heimdall-crd-version> -n mif --create-namespace  # AIGateway, ModelCard
   helm upgrade -i heimdall-aigateway-crd moreh/heimdall-aigateway-crd --version <heimdall-aigateway-crd-version> -n mif  # SchedulingProfile, InferenceWorker
   ```
 - **Heimdall operator** — reconciles `AIGateway` and injects the gateway sidecar. Install it after Odin's `InferenceService` CRD (it injects sidecars into Odin-managed pods):
