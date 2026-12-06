@@ -76,11 +76,15 @@ Weighted random selection using scores as weights.
 
 Narrows candidates to the workers that already hold most of the prompt in their KV cache, so a repeated or continued prompt reuses that cache instead of being prefilled again.
 
+### `session-affinity-filter`
+
+Narrows candidates to the workers that hold the most of the request's session's blocks in the session ledger, so a session keeps returning to the worker that cached its earlier turns.
+
 ## Admissions
 
 ### `admission-gate`
 
-Pre-dispatch admission gate: refuses a request when every endpoint in the role pool it would be scheduled onto is saturated.
+What a profile declares about its admission gate.
 
 ### `metric-saturation-detector`
 
