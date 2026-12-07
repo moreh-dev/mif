@@ -32,7 +32,7 @@ To enable PD disaggregation, you configure a `pd` `SchedulingProfile` (to route 
 
 Create a `SchedulingProfile` with `profileHandler: pd`. Unlike the end-to-end (`e2e`) handler, the `pd` handler runs two sub-profiles, `prefill` and `decode`. For each request the gateway runs both sub-pipelines, picks a prefill pod and a decode pod, and disaggregates the request across them; if only one role has available pods, it falls back to serving the request end-to-end on that pick.
 
-Each sub-profile lists only the scorers and a picker. You do **not** add a role filter: the gateway automatically restricts the `prefill` sub-profile to pods labeled `mif.moreh.io/role: prefill` and the `decode` sub-profile to pods labeled `mif.moreh.io/role: decode`. Those labels are set by the prefill/decode presets and runtime-bases, so you do not set them manually (see [InferenceService configuration](#inferenceservice-configuration-with-presets) below).
+Each sub-profile lists its plugins as usual. You do **not** add a role filter: the gateway automatically restricts the `prefill` sub-profile to pods labeled `mif.moreh.io/role: prefill` and the `decode` sub-profile to pods labeled `mif.moreh.io/role: decode`. Those labels are set by the prefill/decode presets and runtime-bases, so you do not set them manually (see [InferenceService configuration](#inferenceservice-configuration-with-presets) below).
 
 ```yaml title="pd-profile.yaml" {6}
 apiVersion: heimdall.moreh.io/v1alpha1

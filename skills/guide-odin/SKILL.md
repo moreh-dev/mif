@@ -352,7 +352,7 @@ kubectl get inferenceservicetemplate -n mif -l mif.moreh.io/template.type=preset
 | `ISVC_MODEL_PATH`         | Model ID/path to load (defaults to `spec.model.name`)                           | defaults to `spec.model.name`  |
 | `ISVC_EXTRA_ARGS`         | Additional vLLM engine arguments                                                | (set by preset)                |
 | `ISVC_PRE_PROCESS_SCRIPT` | Script to run before engine starts                                              | (none)                         |
-| `ISVC_ENABLE_PREFIX_CACHE` | Engine prefix cache and KV cache event publishing (for `precise-prefix-cache-scorer`) | `true`                   |
+| `ISVC_ENABLE_PREFIX_CACHE` | Engine prefix cache and KV cache event publishing (for `prefix-cache-scorer`) | `true`                   |
 | `ISVC_PRESET_PATH`        | Path to preset configuration file sourced at startup                            | (empty)                        |
 | `HF_TOKEN`                | HuggingFace API token                                                           | (user must provide)            |
 | `HF_HOME`                 | HuggingFace cache directory                                                     | `/mnt/models` (for PV usage)   |
@@ -523,7 +523,7 @@ For data-parallel decode (`vllm-decode-dp`), the proxy receives `--data-parallel
 
 ### KV cache events
 
-All runtime-bases publish KV cache events to Heimdall for use with the `precise-prefix-cache-scorer` plugin, together with the engine prefix cache. Both are on by default. Set `ISVC_ENABLE_PREFIX_CACHE` to `"false"` to turn them off:
+All runtime-bases publish KV cache events to Heimdall for use with the `prefix-cache-scorer` plugin, together with the engine prefix cache. Both are on by default. Set `ISVC_ENABLE_PREFIX_CACHE` to `"false"` to turn them off:
 
 ```yaml
 env:

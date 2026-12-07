@@ -57,13 +57,11 @@ Bind this `SchedulingProfile` to the gateway through the `AIGateway`'s `scheduli
 
 ### Token processor
 
-vLLM uses block hashes to look up prefixes. The scorer emulates this by hashing the request's tokens into blocks of the engine's KV block size. The gateway learns that size from the `BlockStored` events each pod publishes (see [KV block index](#kv-block-index)): a stored block's token count is the pod's block size. For each request, the gateway uses the largest block size observed among the pods that serve the request's model, so the scorer's block hashes stay aligned with the engine's without any manual configuration.
+vLLM uses block hashes to look up prefixes. The scorer emulates this by hashing the request's tokens into blocks of the engine's KV block size. The gateway learns that size from the `BlockStored` events each pod publishes (see [KV block index](#kv-block-index)): a stored block's token count is the pod's block size. For each request, the gateway uses the largest block size observed among the request's candidate pods, so the scorer's block hashes stay aligned with the engine's without any manual configuration.
 
-- On a model whose KV cache groups have different block sizes, only full-attention groups (including MLA) set the block size. Sliding-window and other group kinds do not, because their blocks do not hold the whole prefix.
-- Until one of the model's pods has published a block, the scorer hashes in blocks of 16 tokens, the engines' default. Such pods hold no indexed blocks yet, so there is nothing to match at any block size.
+- On a model whose KV cache groups have different block sizes, only groups the engine reports as full attention (including MLA and sink full attention) and groups whose kind it does not report set the block size. A group reported as any other kind, such as sliding-window, chunked-local, or Mamba, or as a kind the gateway does not recognize, does not.
+- Until one of the candidate pods has published a block, the scorer hashes in blocks of 16 tokens, the engines' default. Such pods hold no indexed blocks yet, so there is nothing to match at any block size.
 - When a pod's cache is cleared, for example on an engine restart, its block size is forgotten and learned again from its next events.
-
-A pod that does not publish KV events therefore contributes neither a block size nor a cache hit.
 
 ### KV block index
 
