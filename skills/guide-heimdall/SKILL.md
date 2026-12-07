@@ -190,7 +190,7 @@ spec:
         x0: 0.7
 ```
 
-The scorer's block size must match the engine's KV block size, and this is handled automatically: the gateway learns it from the `BlockStored` KV events each pod publishes (a stored block's token count), taking the largest block size among the request's candidate pods, and falls back to 16 tokens until one of them has published a block. The pods must publish KV events; see the guide-odin skill's "KV cache events" section. You do not set the block size on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning).
+The scorer's block size must match the engine's KV block size, and this is handled automatically: the gateway learns it from the `BlockStored` KV events each pod publishes (a stored block's token count), taking the largest full-attention block size among the request's candidate pods, and falls back to 16 tokens until one of them has published a block. The pods must publish KV events; see the guide-odin skill's "KV cache events" section. You do not set the block size on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning).
 
 **Combining scorers:** give each a `weight` in the profile's `pluginRefs`; a higher weight has more influence on the final score.
 
