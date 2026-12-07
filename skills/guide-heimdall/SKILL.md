@@ -17,11 +17,11 @@ Heimdall works with four custom resources in the `heimdall.moreh.io/v1alpha1` gr
 | Resource | Scope | Who writes it | Purpose |
 | --- | --- | --- | --- |
 | `AIGateway` | namespaced | operator user | one gateway deployment; binds request models to scheduling profiles |
-| `SchedulingProfile` | cluster-scoped | operator user | routing rules: the scorers and picker that select the destination pod |
+| `SchedulingProfile` | cluster-scoped | operator user | routing rules: the plugins (filters, scorers, picker, and profile-level admission and p2p-kv-source plugins) that select the destination pod |
 | `InferenceWorker` | namespaced | the gateway sidecar (not authored by hand) | advertises one inference pod (address, framework, role, models) to the gateway |
 | `ModelCard` | cluster-scoped | operator user (immutable: a change is a new card) | codec policy for a set of checkpoints; the operator matches it to each `AIGateway.spec.userModelRefs` entry by the UserModel's `status.baseModel` |
 
-**This skill covers:** authoring `SchedulingProfile` and `AIGateway`, choosing scheduling plugins, e2e vs pd routing, binding InferenceServices to a gateway, deploying the Heimdall operator, and troubleshooting routing.
+**This skill covers:** authoring `SchedulingProfile`, `AIGateway`, and `ModelCard`, choosing scheduling plugins, e2e vs pd routing, binding InferenceServices to a gateway, deploying the Heimdall operator, and troubleshooting routing.
 
 **Out of scope:** Odin operator internals, vLLM engine tuning, cluster-level infrastructure.
 
@@ -75,6 +75,7 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | Scorer | Assigns a score to each candidate pod | Active only when referenced from a profile's `pluginRefs` |
 | Picker | Selects the final pod from the scored candidates | Active only when referenced from a profile's `pluginRefs` |
 | Filter (`prefix-cache-affinity-filter`) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
+| Filter (`session-affinity-filter`) | Narrows candidates to the workers holding the most KV blocks stored by the request's session, unless they are busier than the least busy other worker by more than `config.maxInflightGap` in-flight requests (default `4`; `0` never reopens) | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs`. Needs a session id on the request (`x-aig-session-id` or a recognized client session header) and pods that publish KV events; without a session id or a matching block it keeps every candidate |
 | Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically into the `prefill` and `decode` sub-profiles of `pd` mode, before any referenced filter; not user-declared |
 | Admission (`admission-gate`, `metric-saturation-detector`, `slo-saturation-detector`) | The gate refuses a request (HTTP 429) when every endpoint in the role pool it would be scheduled onto is saturated; a detector decides saturation | Profile-level: declared in `spec.plugins`, not referenced from `pluginRefs` (such a reference is ignored with a warning); the gate names its detector in `config.detector` |
 | Other (`p2p-kv-source`) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
@@ -142,6 +143,8 @@ The plugin catalog is generated from source — see `website/docs/reference/heim
 
 ### Step 1 — pick the mode (`profileHandler`)
 
+`profileHandler` is required up to v0.21 and ignored from v0.22, where the profile names decide what a profile serves: `default` serves end-to-end workers, and `prefill`/`decode` serve prefill/decode workers (a profile that has both splits traffic between the two kinds in proportion to their pods). The examples keep setting `profileHandler` so they work on both.
+
 | Mode | `profileHandler` | Profiles | Use when |
 | --- | --- | --- | --- |
 | End-to-end | `e2e` | `default` | All pods serve both prefill and decode |
@@ -173,6 +176,7 @@ Start simple; add scorers only when metrics justify it. All scorers are declared
 | `transform` | `linear` (default) or `logistic` |
 | `k` | logistic steepness (default `14.0`; used when `transform: logistic`) |
 | `x0` | logistic center (default `0.7`; used when `transform: logistic`) |
+| `tierWeights` | how much a block held below GPU memory counts toward a worker's prefix match, as a share of a GPU block (which counts `1`): `cpu` (default `0.2`) and `storage` (default `0.05`), each in `[0, 1]`; a missing key keeps its default |
 
 ```yaml
 # excerpt of a SchedulingProfile
@@ -186,7 +190,7 @@ spec:
         x0: 0.7
 ```
 
-The scorer's block size must match the engine's KV block size, and this is handled automatically: the gateway learns it from the `BlockStored` KV events each pod publishes (a stored block's token count), taking the largest full-attention block size among the pods serving the request's model, and falls back to 16 tokens until one of them has published a block. The pods must publish KV events (for vLLM presets, `ISVC_USE_KV_EVENTS: "true"`). You do not set the block size on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning).
+The scorer's block size must match the engine's KV block size, and this is handled automatically: the gateway learns it from the `BlockStored` KV events each pod publishes (a stored block's token count), taking the largest block size among the request's candidate pods, and falls back to 16 tokens until one of them has published a block. The pods must publish KV events; see the guide-odin skill's "KV cache events" section. You do not set the block size on the scorer — a `config.blockSize` key is deprecated and ignored (the gateway logs a warning).
 
 **Combining scorers:** give each a `weight` in the profile's `pluginRefs`; a higher weight has more influence on the final score.
 
