@@ -126,7 +126,7 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 
 A `SchedulingProfile` (group `heimdall.moreh.io/v1alpha1`, cluster-scoped) defines how the gateway selects a destination pod. `spec.plugins` declares the plugins (filters, scorers, a picker, and profile-level plugins such as admission), and `spec.profiles.<name>.pluginRefs` lists the filters, scorers, and picker each profile runs, in evaluation order, with an optional `weight`. Admission plugins and `p2p-kv-source` apply to the whole `SchedulingProfile` and are not referenced.
 
-`spec.profileHandler` (`e2e` or `pd`) is required up to v0.21 and ignored from v0.22, where the profile names decide what a profile serves: `default` serves end-to-end workers and `prefill`/`decode` serve prefill/decode workers; a profile that has both splits traffic between the two kinds in proportion to their pods. The examples in these docs keep setting `profileHandler` so they work on both.
+`spec.profileHandler` (`e2e` or `pd`) is required up to AI Gateway v0.21 and ignored from v0.22, where the profile names decide what a profile serves: `default` serves end-to-end workers and `prefill`/`decode` serve prefill/decode workers; a profile that has both splits traffic between the two kinds in proportion to their pods. The examples in these docs keep setting `profileHandler` so they work on both.
 
 If no `SchedulingProfile` is bound, the gateway falls back to a built-in default profile. For the available plugins, see [Plugins](./plugins.mdx).
 

@@ -74,11 +74,11 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | --- | --- | --- |
 | Scorer | Assigns a score to each candidate pod | Active only when referenced from a profile's `pluginRefs` |
 | Picker | Selects the final pod from the scored candidates | Active only when referenced from a profile's `pluginRefs` |
-| Filter (`prefix-cache-affinity-filter`) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
-| Filter (`session-affinity-filter`) | Narrows candidates to the workers holding the most KV blocks stored by the request's session, unless they are busier than the least busy other worker by more than `config.maxInflightGap` in-flight requests (default `4`; `0` never reopens) | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs`. Needs a session id on the request (`x-aig-session-id` or a recognized client session header) and pods whose KV events carry the session id (vLLM 0.30+, SGLang 0.5.20+); without a session id or a matching block it keeps every candidate |
+| Filter (`prefix-cache-affinity-filter`, AI Gateway v0.22+) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
+| Filter (`session-affinity-filter`, AI Gateway v0.22+) | Narrows candidates to the workers holding the most KV blocks stored by the request's session, unless they are busier than the least busy other worker by more than `config.maxInflightGap` in-flight requests (default `4`; `0` never reopens) | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs`. Needs a session id on the request (`x-aig-session-id` or a recognized client session header) and pods whose KV events carry the session id (vLLM 0.30+; SGLang tags blocks only with a `session_id` the request body names, which the gateway never adds); without a session id or a matching block it keeps every candidate |
 | Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically into the `prefill` and `decode` sub-profiles of `pd` mode, before any referenced filter; not user-declared |
 | Admission (`admission-gate`, `metric-saturation-detector`, `slo-saturation-detector`) | The gate refuses a request (HTTP 429) when every endpoint in the role pool it would be scheduled onto is saturated; a detector decides saturation | Profile-level: declared in `spec.plugins`, not referenced from `pluginRefs` (such a reference is ignored with a warning); the gate names its detector in `config.detector` |
-| Other (`p2p-kv-source`) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
+| Other (`p2p-kv-source`, AI Gateway v0.22+) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
 
 ---
 
@@ -143,7 +143,7 @@ The plugin catalog is generated from source — see `website/docs/reference/heim
 
 ### Step 1 — pick the mode (`profileHandler`)
 
-`profileHandler` is required up to v0.21 and ignored from v0.22, where the profile names decide what a profile serves: `default` serves end-to-end workers, and `prefill`/`decode` serve prefill/decode workers (a profile that has both splits traffic between the two kinds in proportion to their pods). The examples keep setting `profileHandler` so they work on both.
+`profileHandler` is required up to AI Gateway v0.21 and ignored from v0.22, where the profile names decide what a profile serves: `default` serves end-to-end workers, and `prefill`/`decode` serve prefill/decode workers (a profile that has both splits traffic between the two kinds in proportion to their pods). The examples keep setting `profileHandler` so they work on both.
 
 | Mode | `profileHandler` | Profiles | Use when |
 | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ Start simple; add scorers only when metrics justify it. All scorers are declared
 | `kv-utilization-scorer` | pod with lower KV utilization | |
 | `kv-cache-utilization-scorer` | pod with lower KV cache occupancy | uses the worker's advertised cache capacity |
 | `token-length-scorer` | pod suited to the prompt length | |
-| `token-load-scorer` | pod with the least prefill queued, counting this prompt's uncached part | |
+| `token-load-scorer` | pod with the least prefill queued, counting this prompt's uncached part | AI Gateway v0.22+ |
 | `prefix-cache-scorer` | pod likely holding the prompt's prefix | **takes config** (below) |
 | `constant-scorer` | (fixed score) | testing / tie-breaking |
 
@@ -176,7 +176,7 @@ Start simple; add scorers only when metrics justify it. All scorers are declared
 | `transform` | `linear` (default) or `logistic` |
 | `k` | logistic steepness (default `14.0`; used when `transform: logistic`) |
 | `x0` | logistic center (default `0.7`; used when `transform: logistic`) |
-| `tierWeights` | how much a block held below GPU memory counts toward a worker's prefix match, as a share of a GPU block (which counts `1`): `cpu` (default `0.2`) and `storage` (default `0.05`), each in `[0, 1]`; a missing key keeps its default |
+| `tierWeights` | how much a block held below GPU memory counts toward a worker's prefix match, as a share of a GPU block (which counts `1`): `cpu` (default `0.2`) and `storage` (default `0.05`), each in `[0, 1]`; a missing key keeps its default. AI Gateway v0.22+; earlier releases reject the key |
 
 ```yaml
 # excerpt of a SchedulingProfile
@@ -364,7 +364,7 @@ Expect a `Running` gateway pod. The operator also creates the gateway `Service`.
 ### pd routing sends nothing to prefill/decode
 
 1. **Role labels:** confirm prefill pods carry `mif.moreh.io/role: prefill` and decode pods `mif.moreh.io/role: decode` (the label is set on the `InferenceService` — directly or via its preset — and propagated to pods by Odin).
-2. **Mode:** the bound `SchedulingProfile` must have both `prefill` and `decode` profiles (up to v0.21 it must also set `profileHandler: pd`).
+2. **Mode:** the bound `SchedulingProfile` must have both `prefill` and `decode` profiles (up to AI Gateway v0.21 it must also set `profileHandler: pd`).
 
 ### Gateway pod not starting
 
