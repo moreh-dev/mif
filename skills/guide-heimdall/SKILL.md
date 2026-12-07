@@ -75,7 +75,7 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | Scorer | Assigns a score to each candidate pod | Active only when referenced from a profile's `pluginRefs` |
 | Picker | Selects the final pod from the scored candidates | Active only when referenced from a profile's `pluginRefs` |
 | Filter (`prefix-cache-affinity-filter`) | Narrows candidates to the workers that already hold most of the prompt in their KV cache | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs` |
-| Filter (`session-affinity-filter`) | Narrows candidates to the workers holding the most KV blocks stored by the request's session, unless they are busier than the least busy other worker by more than `config.maxInflightGap` in-flight requests (default `4`; `0` never reopens) | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs`. Needs a session id on the request (`x-aig-session-id` or a recognized client session header) and pods that publish KV events; without a session id or a matching block it keeps every candidate |
+| Filter (`session-affinity-filter`) | Narrows candidates to the workers holding the most KV blocks stored by the request's session, unless they are busier than the least busy other worker by more than `config.maxInflightGap` in-flight requests (default `4`; `0` never reopens) | Declared in `spec.plugins`; active only when referenced from a profile's `pluginRefs`. Needs a session id on the request (`x-aig-session-id` or a recognized client session header) and pods whose KV events carry the session id (vLLM 0.30+, SGLang 0.5.20+); without a session id or a matching block it keeps every candidate |
 | Filter (`role-filter`) | Restricts candidates by prefill/decode role | Injected automatically into the `prefill` and `decode` sub-profiles of `pd` mode, before any referenced filter; not user-declared |
 | Admission (`admission-gate`, `metric-saturation-detector`, `slo-saturation-detector`) | The gate refuses a request (HTTP 429) when every endpoint in the role pool it would be scheduled onto is saturated; a detector decides saturation | Profile-level: declared in `spec.plugins`, not referenced from `pluginRefs` (such a reference is ignored with a warning); the gate names its detector in `config.detector` |
 | Other (`p2p-kv-source`) | Lets a request fetch prefix KV it lacks from another worker's CPU offload tier | Profile-level like the admission plugins; active only with `config.enabled: true` and a usable `slo-saturation-detector` in the same profile |
@@ -364,7 +364,7 @@ Expect a `Running` gateway pod. The operator also creates the gateway `Service`.
 ### pd routing sends nothing to prefill/decode
 
 1. **Role labels:** confirm prefill pods carry `mif.moreh.io/role: prefill` and decode pods `mif.moreh.io/role: decode` (the label is set on the `InferenceService` — directly or via its preset — and propagated to pods by Odin).
-2. **Mode:** the bound `SchedulingProfile` must use `profileHandler: pd` with both `prefill` and `decode` profiles.
+2. **Mode:** the bound `SchedulingProfile` must have both `prefill` and `decode` profiles (up to v0.21 it must also set `profileHandler: pd`).
 
 ### Gateway pod not starting
 
