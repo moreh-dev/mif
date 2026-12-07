@@ -4,7 +4,7 @@ sidebar_label: Plugins
 sidebar_position: 2
 ---
 
-A `SchedulingProfile` composes the gateway's routing decision from scorer and picker plugins. Scorers assign a score to each candidate inference pod; the picker selects a destination from the scored candidates. Each plugin is declared once under `spec.plugins` and referenced (with an optional `weight`) from a profile's `pluginRefs`.
+A `SchedulingProfile` composes the gateway's routing decision from plugins. Filters narrow the candidate inference pods, scorers assign a score to each candidate, and the picker selects a destination from the scored candidates. Admission plugins and `p2p-kv-source` apply to the whole profile. Each plugin is declared once under `spec.plugins`; filters, scorers, and the picker are referenced (scorers with an optional `weight`) from a profile's `pluginRefs`.
 
 The following plugins are available. A plugin that lists a configuration table accepts a matching `config` block on its `spec.plugins` entry; the rest take no configuration.
 
