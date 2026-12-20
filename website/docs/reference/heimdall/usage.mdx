@@ -14,42 +14,16 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 {/* AUTO-GENERATED:aigateway-crd START */}
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `affinity` | object | no | Affinity for the gateway pod. |
-| `extraArgs` | array | no | ExtraArgs are merged onto the gateway container's chart-default args by flag key (see "Args Merge Contract"). |
-| `extraEnvVars` | [array](#aigateway-extraenvvars) | no | ExtraEnvVars is a list of additional environment variables to inject into the gateway container. User-defined entries override controller-managed defaults when names collide. |
-| `extraVolumeMounts` | [array](#aigateway-extravolumemounts) | no | ExtraVolumeMounts is a list of additional volume mounts for the gateway container, merged onto chart defaults by mountPath (whole-entry replacement on collision). |
-| `extraVolumes` | array | no | ExtraVolumes is a list of additional volumes for the gateway pods, merged onto chart defaults by name (whole-entry replacement on collision). |
+| `agent` | object | no | Agent configures the node agent that replaces the sidecar. |
 | `image` | [object](#aigateway-image) | no | Image specifies the container image configuration for the gateway. |
-| `nodeSelector` | object | no | NodeSelector for the gateway pod. |
 | `replicas` | integer | no | Replicas is the number of desired gateway pods. |
-| `resources` | [object](#aigateway-resources) | no | Resources specifies the compute resource requirements for the gateway pods. |
 | `revisionHistoryLimit` | integer | no | RevisionHistoryLimit is the number of old ReplicaSets to retain for this gateway's Deployment. |
 | `schedulingProfiles` | [array](#aigateway-schedulingprofiles) | no | SchedulingProfiles binds request models to SchedulingProfile names, evaluated and preserved in list order. The reserved model name "default" is the lowest-priority fallback regardless of its position; every other entry is a per-model override. |
 | `service` | [object](#aigateway-service) | no | Service configures the Service fronting the gateway pods. |
 | `sidecar` | [object](#aigateway-sidecar) | no | Sidecar overrides for the sidecar init container injected into bound InferenceService pods by the pod mutating webhook. |
-| `tolerations` | [array](#aigateway-tolerations) | no | Tolerations for the gateway pod. |
+| `template` | object | no | Template is strategic-merged onto the rendered gateway pod template after the deprecated pod fields (resources, extraVolumes, extraVolumeMounts, extraEnvVars, extraArgs, nodeSelector, tolerations, affinity), so it wins over them; only spec.image applies after it. Probes, lifecycle hooks, env vars, volumes, volume mounts and ports it names replace the existing entry whole, keeping none of its fields; entries it adds follow the existing ones. It cannot delete an existing keyed entry, but lists without a merge key (args, command, tolerations, envFrom, resources.claims) replace the existing value whole, so args drop --name and extraArgs unless they repeat them; set a single flag through its AIGATEWAY_* environment variable instead. The pod selector labels and serviceAccountName stay controller-owned. An operator older than v0.11.0 ignores this field, so keep a deprecated field set beside it while one may run. Review it on every image tag change: its values still win over a new version's template. |
 | `updateStrategy` | [object](#aigateway-updatestrategy) | no | UpdateStrategy is the Deployment rollout strategy for the gateway pods. |
 | `userModelRefs` | [array](#aigateway-usermodelrefs) | no | UserModelRefs are the UserModels this gateway serves, from its own namespace. Serving choices that belong to the gateway rather than the model live on each entry. |
-
-### `extraEnvVars` {#aigateway-extraenvvars}
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `name` | string | yes | Name of the environment variable. May consist of any printable ASCII characters except '='. |
-| `value` | string | no | Variable references $(VAR_NAME) are expanded using the previously defined environment variables in the container and any service environment variables. If a variable cannot be resolved, the reference in the input string will be unchanged. Double $$ are reduced to a single $, which allows for escaping the $(VAR_NAME) syntax: i.e. "$$(VAR_NAME)" will produce the string literal "$(VAR_NAME)". Escaped references will never be expanded, regardless of whether the variable exists or not. Defaults to "". |
-| `valueFrom` | object | no | Source for the environment variable's value. Cannot be used if value is not empty. |
-
-### `extraVolumeMounts` {#aigateway-extravolumemounts}
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `mountPath` | string | yes | Path within the container at which the volume should be mounted. Must not contain ':'. |
-| `mountPropagation` | string | no | mountPropagation determines how mounts are propagated from the host to container and the other way around. When not set, MountPropagationNone is used. This field is beta in 1.10. When RecursiveReadOnly is set to IfPossible or to Enabled, MountPropagation must be None or unspecified (which defaults to None). |
-| `name` | string | yes | This must match the Name of a Volume. |
-| `readOnly` | boolean | no | Mounted read-only if true, read-write otherwise (false or unspecified). Defaults to false. |
-| `recursiveReadOnly` | string | no | RecursiveReadOnly specifies whether read-only mounts should be handled recursively. If ReadOnly is false, this field has no meaning and must be unspecified. If ReadOnly is true, and this field is set to Disabled, the mount is not made recursively read-only. If this field is set to IfPossible, the mount is made recursively read-only, if it is supported by the container runtime. If this field is set to Enabled, the mount is made recursively read-only if it is supported by the container runtime, otherwise the pod will not be started and an error will be generated to indicate the reason. If this field is set to IfPossible or Enabled, MountPropagation must be set to None (or be unspecified, which defaults to None). If this field is not specified, it is treated as an equivalent of Disabled. |
-| `subPath` | string | no | Path within the volume from which the container's volume should be mounted. Defaults to "" (volume's root). |
-| `subPathExpr` | string | no | Expanded path within the volume from which the container's volume should be mounted. Behaves similarly to SubPath but environment variable references $(VAR_NAME) are expanded using the container's environment. Defaults to "" (volume's root). SubPathExpr and SubPath are mutually exclusive. |
 
 ### `image` {#aigateway-image}
 
@@ -60,14 +34,6 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 | `registry` | string | no | Registry is the container image registry. Empty means no prefix. |
 | `repository` | string | no | Repository is the image name (no registry, no tag). |
 | `tag` | string | no | Tag is the container image tag. |
-
-### `resources` {#aigateway-resources}
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `claims` | array | no | Claims lists the names of resources, defined in spec.resourceClaims, that are used by this container. This field depends on the DynamicResourceAllocation feature gate. This field is immutable. It can only be set for containers. |
-| `limits` | object | no | Limits describes the maximum amount of compute resources allowed. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ |
-| `requests` | object | no | Requests describes the minimum amount of compute resources required. If Requests is omitted for a container, it defaults to Limits if that is explicitly specified, otherwise to an implementation-defined value. Requests cannot exceed Limits. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ |
 
 ### `schedulingProfiles` {#aigateway-schedulingprofiles}
 
@@ -91,16 +57,6 @@ An `AIGateway` (group `heimdall.moreh.io/v1alpha1`, namespaced) describes a gate
 | `extraEnvVars` | array | no | ExtraEnvVars are env vars for the sidecar container, merged onto chart defaults by Name; CR entries win on collision. |
 | `image` | object | no | Image is the sidecar container image config. Each unset field falls back at render time per "Sidecar Image Resolution" in the spec PRD: registry / tag / pullPolicy / pullSecrets fall back to the gateway image; repository falls back to the constant "heimdall-aigateway-sidecar". The defaulting webhook does NOT persist these fallbacks. |
 | `resources` | object | no | Resources are compute requirements for the sidecar container, merged per resource name. |
-
-### `tolerations` {#aigateway-tolerations}
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `effect` | string | no | Effect indicates the taint effect to match. Empty means match all taint effects. When specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute. |
-| `key` | string | no | Key is the taint key that the toleration applies to. Empty means match all taint keys. If the key is empty, operator must be Exists; this combination means to match all values and all keys. |
-| `operator` | string | no | Operator represents a key's relationship to the value. Valid operators are Exists, Equal, Lt, and Gt. Defaults to Equal. Exists is equivalent to wildcard for value, so that a pod can tolerate all taints of a particular category. Lt and Gt perform numeric comparisons (requires feature gate TaintTolerationComparisonOperators). |
-| `tolerationSeconds` | integer | no | TolerationSeconds represents the period of time the toleration (which must be of effect NoExecute, otherwise this field is ignored) tolerates the taint. By default, it is not set, which means tolerate the taint forever (do not evict). Zero and negative values will be treated as 0 (evict immediately) by the system. |
-| `value` | string | no | Value is the taint value the toleration matches to. If the operator is Exists, the value should be empty, otherwise just a regular string. |
 
 ### `updateStrategy` {#aigateway-updatestrategy}
 
@@ -160,12 +116,17 @@ An inference pod joins a gateway through the `mif.moreh.io/aigateway` label, who
 | --- | --- | --- | --- |
 | `acceptsReasoningEnded` | boolean | no | AcceptsReasoningEnded reports whether this worker's token-in/token-out generate request accepts `reasoning_ended`, read by the sidecar from a vLLM engine's API schema: true when the request declares it, false when the generate route is there without it. Unset when the engine is not vLLM, publishes no schema, or has no generate route. A model whose card sets `closeReasoningBeforeToolCall` is refused while a worker serving it reports false. |
 | `acceptsThinkingTokenBudget` | boolean | no | AcceptsThinkingTokenBudget reports whether this worker's engine applies a thinking token budget, read by the sidecar from the engine's `/server_info`. On vLLM v0.28 or later, including moai-engine running such a vLLM, it is true when `vllm_config.reasoning_config._enabled` is true and false otherwise; on SGLang it is true when `version` is 0.5.18 or later and `enable_strict_thinking` is true, and false otherwise. Unset when the engine cannot tell: vLLM before v0.28 (also under moai-engine), whose V2 model runner refuses a budget even with reasoning enabled; a vLLM or moai-engine that reports no numeric version; or vLLM-Omni, which reports no engine configuration. |
+| `agentAddress` | string | no | AgentAddress is the IP address of the node agent that relays this worker's metrics, KV events and health to the gateway. The agent writes it when it takes the worker over and rewrites it when a new agent replaces it. The gateway connects to this address on the same ports it uses for a sidecar, and treats the worker as unhealthy while the agent's heartbeat does not report it. Unset for a worker whose pod runs a sidecar: the gateway then connects to PodIP. |
 | `cacheOnlyMediaModalities` | array | no | CacheOnlyMediaModalities lists the media modalities (`image`, `video`, `audio`) for which this worker takes an item that carries only a cache key and no media data, reusing what its engine cached under that key. The sidecar copies it from `cache_only_modalities` in a moai-engine's `/server_info`. Unset when the engine reports none, which means no modality. |
-| `cpuBlocksPerChunk` | integer | no | CpuBlocksPerChunk is the number of GPU KV blocks one chunk slot of the engine's OffloadingConnector CPU tier holds (`cpu_blocks_per_chunk` of its `vllm:kv_offload_config_info` metric), so one chunk slot holds CpuBlocksPerChunk blocks' worth of tokens. Unset when CpuTierBlockBytes is unset or the engine does not report it (vLLM reports it from v0.34.0); a consumer then takes one block per chunk slot. |
+| `cpuBlocksPerChunk` | integer | no | CpuBlocksPerChunk is the number of GPU KV blocks one chunk slot of the engine's OffloadingConnector CPU tier holds (`cpu_blocks_per_chunk` of its `vllm:kv_offload_config_info` metric), so one chunk slot holds CpuBlocksPerChunk blocks' worth of tokens. Unset when CpuTierBlockBytes is unset or the engine does not report it; a consumer then takes one block per chunk slot. |
 | `cpuTierBlockBytes` | integer | no | CpuTierBlockBytes is the size in bytes of one chunk slot of the engine's OffloadingConnector CPU tier, padding included (`cpu_kv_cache_size_bytes / cpu_num_chunks` of its `vllm:kv_offload_config_info` metric): the block length p2p peers compare in their handshake, so two engines exchange p2p KV only when it is equal. Unset when the engine runs no OffloadingConnector or has not published the metric yet, which it does from its first scheduler step. |
+| `cpuTierCapacityTokens` | integer | no | CpuTierCapacityTokens is how many tokens of prompt KV an instance of this worker can count on finding in the CPU cache tier it reads. It is a floor: a value that is too high makes the gateway expect cache the tier has already evicted. Sourced from the pod label `mif.moreh.io/aigateway.cpu-tier-capacity-tokens`, else from a vLLM engine's OffloadingConnector, which reports it (`cpu_kv_cache_size_tokens` of its `vllm:kv_offload_config_info` metric) for requests of the longest length the model serves. The gateway takes the tier as known only when this field and CpuTierChunkTokens are both set and above 0. |
+| `cpuTierChunkTokens` | integer | no | CpuTierChunkTokens is the number of tokens in one chunk of the CPU cache tier, which stores and finds KV in whole chunks only. Sourced from the pod label `mif.moreh.io/aigateway.cpu-tier-chunk-tokens`, else from a vLLM engine's OffloadingConnector: CpuBlocksPerChunk times the tokens of one KV block. |
 | `disaggregationTransferBackend` | string | no | DisaggregationTransferBackend is the KV transfer backend a prefill or decode SGLang engine runs (its `disaggregation_transfer_backend`). The gateway disaggregates an SGLang group only when its workers agree on it. Unset for other engines and for an SGLang engine that is not disaggregated. |
 | `engine` | string | no | Engine is the inference engine running on this pod (e.g., "vllm", "sglang"). During the framework -&gt; engine migration the sidecar writes the same value to both Engine and the deprecated Framework; consumers should resolve Engine with Framework as fallback. |
-| `gpuKvCacheBlocks` | integer | no | GpuKvCacheBlocks is the total number of GPU KV cache blocks the engine allocated (vLLM `num_gpu_blocks`): the slots of the one block pool every KV cache group shares, a block taking one slot whatever its group's block size. Fixed at engine init; sourced by the sidecar from the engine cache-config metric. Used by the kv-cache-utilization scorer as the occupancy denominator. Optional — unset means "no advertised capacity" (scorer is neutral for this worker). |
+| `engineVersion` | string | no | EngineVersion is the engine's release as its `/server_info` reports it, copied by the sidecar without interpretation: vLLM's `vllm_version` (for moai-engine, the vLLM release it runs) or SGLang's `version`. The gateway counts a MiniMax-VL image or video frame by the resize rule of the newest release the workers it may route to report, since vLLM v0.34.0 expands the same image to a different token run than earlier releases. Unset when the engine reports no version. |
+| `gpuKvCacheBlockTokens` | integer | no | GpuKvCacheBlockTokens is the number of prompt tokens one GPU KV cache block holds: the engine's block size (vLLM `cache_config.block_size`, SGLang `page_size`), times the ranks that split one vLLM block between them under decode context parallelism. With GpuKvCacheBlocks it gives the tokens the GPU cache holds, which the gateway's prefix-cache-estimator reads for a worker whose engine publishes no KV events. Unset when the engine does not report it; the gateway then does not estimate the GPU cache. |
+| `gpuKvCacheBlocks` | integer | no | GpuKvCacheBlocks is the total number of GPU KV cache blocks the engine allocated (vLLM `num_gpu_blocks`): the slots of the one block pool every KV cache group shares, a block taking one slot whatever its group's block size. SGLang reports its pool in tokens (`max_total_num_tokens`), so the sidecar writes the whole pages of `page_size` it holds. Fixed at engine init. Used by the kv-cache-utilization scorer as the occupancy denominator, and by the gateway's prefix-cache-estimator as the size of a GPU cache it estimates. Optional — unset means "no advertised capacity" (the scorer is neutral for this worker). |
 | `instances` | [array](#inferenceworker-instances) | yes | Instances is the list of serving instances on this pod, one per listening port. A data-parallel deployment has multiple instances on a single pod. |
 | `kvConnectors` | array | no | KvConnectors is the ordered list of KV-transfer connectors a vLLM engine was launched with, as the engine names them: its `kv_transfer_config.kv_connector`, or the members of a `MultiConnector`. The order is the engine's `MultiConnector` member order, which decides the member a decoder hands a remote prefill to: the first one that claims it, with no fallback to a later one. Each name appears once, at its first position. The gateway takes a group's PD connector from what its prefill and decode workers report. Unset when the engine does not report its configuration. |
 | `modelCard` | [object](#inferenceworker-modelcard) | yes | ModelCard reports the model this worker serves. |
@@ -215,9 +176,12 @@ An entry that has a published name but no decision is not served either, for exa
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `baseModels` | array | yes | BaseModels are the checkpoints this card authorizes to be served under one published name. A UserModel matches only a card that covers every checkpoint it reports. |
+| `chatTemplate` | string | no | ChatTemplate replaces the Jinja chat template the gateway renders with, as vLLM's --chat-template does: inline template text, or an absolute path to a template file inside the gateway pod. A value with a newline, "&#123;" or "&#125;" is inline text; any other value is a path. The gateway reads a file once, when it builds the model's codec, so a changed template is a new file name on a new card. |
+| `defaultThinkingTokenBudget` | integer | no | DefaultThinkingTokenBudget is the thinking token budget the gateway sends the engine when a request sets none. Unset means no default, so thinking has no limit; 0 means no thinking. |
 | `excludeToolsWhenToolChoiceNone` | boolean | no | ExcludeToolsWhenToolChoiceNone makes the gateway leave a request's tool declarations out of the prompt when its tool_choice is none. Unset is true. |
 | `hiddenPromptTokens` | integer | no | HiddenPromptTokens is the number of prompt tokens added to every request before the model, by the chat template or by a gateway in front; the gateway leaves them out of the usage it reports. Unset leaves the reported usage as counted. |
 | `inputModalities` | array | no | InputModalities are the input kinds the model accepts. Unset declares none, so no request is refused for the kinds it carries. Unlike parser names they are an enum: the set rarely grows, and a misspelled kind on an immutable card would fail the gateway's build of the whole model. |
+| `plugins` | array | no | Plugins are the codec plugins the gateway runs this model's requests and responses through, in the order listed. Each entry is an object with the plugin's name and optional params. Like parser names, which plugins exist, which params each reads and which entry fields it takes are a property of the gateway build that loads the card, so that gateway checks every entry and this schema keeps each one as written. |
 | `reasoningParser` | string | no |  |
 | `reasoningParserReadsPrompt` | boolean | no | ReasoningParserReadsPrompt makes the gateway's reasoning parser read the generation prompt and split only one reasoning block at the start of the turn. |
 | `renderer` | string | no |  |

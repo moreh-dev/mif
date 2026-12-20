@@ -58,6 +58,8 @@ Scores workers by the prefill they would have queued with this request: the unca
 
 Scores lower waiting request counts higher with inverse min-max normalization.
 
+---
+
 ## Pickers
 
 ### `max-score-picker`
@@ -72,6 +74,8 @@ Uniformly selects a candidate at random, ignoring scores entirely.
 
 Weighted random selection using scores as weights.
 
+---
+
 ## Filters
 
 ### `prefix-cache-affinity-filter`
@@ -82,11 +86,13 @@ Narrows candidates to the workers that already hold most of the prompt in their 
 
 Narrows candidates to the workers that hold the most of the request's session's blocks in the session ledger, so a session keeps returning to the worker that cached its earlier turns.
 
+---
+
 ## Admissions
 
 ### `admission-gate`
 
-What a profile declares about its admission gate.
+Pre-dispatch admission gate: refuses a request when every endpoint in a role pool of the bundle it was drawn to is saturated.
 
 ### `metric-saturation-detector`
 
@@ -96,9 +102,15 @@ Saturation from the engine's scraped load gauges: an endpoint is saturated once 
 
 Saturation as predicted latency against two targets: time-to-first-token from the prefill work queued on the endpoint, judged against the SLO less the prefill cost of a reference request of `ttftSloIsl` tokens — so the axis bounds queueing delay and admits any length once the queue is short enough; and time-per-output-token from the endpoint's total context plus this request's full input (never discounted — decode attention reads cached KV every step).
 
+---
+
 ## Others
 
 ### `p2p-kv-source`
 
 Lets a request routed to a worker that lacks part of the prompt's prefix KV fetch it from another worker's CPU offload tier, instead of computing it again, when fetching is predicted to be faster by more than `minGainMs`.
+
+### `prefix-cache-estimator`
+
+What the estimate does under a profile.
 {/* AUTO-GENERATED:aigateway-plugins END */}
